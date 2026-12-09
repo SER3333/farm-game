@@ -1,176 +1,34 @@
 
 
+
 from dataclasses import dataclass
-import hashlib
-import random
+from pathlib import Path
+
+import rasterio
+
+
+SOIL_MAP_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "data"
+    / "farm_game_soils_geographic_zones_0.1deg.tif"
+)
 
 
 @dataclass(frozen=True)
 class SoilData:
-    """Початкові характеристики ґрунту для ігрової ферми."""
-
     soil_type: str
     ph: float
-
     nitrogen: float
     phosphorus: float
     potassium: float
-
     organic_matter: float
     fertility: float
     moisture: float
-
     source: str
 
 
-# Базові профілі для великих кліматичних зон світу.
-# Це умовні ігрові значення, а не реальні вимірювання.
-SOIL_PROFILES = {
-    "tropical": [
-        {
-            "type": "clay",
-            "ph": 5.5,
-            "n": 45,
-            "p": 40,
-            "k": 50,
-            "organic": 55,
-            "moisture": 75,
-        },
-        {
-            "type": "loam",
-            "ph": 6.0,
-            "n": 50,
-            "p": 45,
-            "k": 50,
-            "organic": 60,
-            "moisture": 70,
-        },
-        {
-            "type": "sandy_loam",
-            "ph": 5.8,
-            "n": 40,
-            "p": 40,
-            "k": 45,
-            "organic": 40,
-            "moisture": 55,
-        },
-    ],
-
-    "subtropical": [
-        {
-            "type": "loam",
-            "ph": 6.5,
-            "n": 55,
-            "p": 50,
-            "k": 55,
-            "organic": 55,
-            "moisture": 55,
-        },
-        {
-            "type": "clay",
-            "ph": 7.0,
-            "n": 50,
-            "p": 45,
-            "k": 60,
-            "organic": 50,
-            "moisture": 65,
-        },
-        {
-            "type": "sandy_loam",
-            "ph": 6.3,
-            "n": 40,
-            "p": 45,
-            "k": 50,
-            "organic": 40,
-            "moisture": 40,
-        },
-    ],
-
-    "temperate": [
-        {
-            "type": "loam",
-            "ph": 6.5,
-            "n": 60,
-            "p": 55,
-            "k": 60,
-            "organic": 65,
-            "moisture": 60,
-        },
-        {
-            "type": "clay",
-            "ph": 6.8,
-            "n": 60,
-            "p": 50,
-            "k": 55,
-            "organic": 60,
-            "moisture": 70,
-        },
-        {
-            "type": "sandy_loam",
-            "ph": 6.2,
-            "n": 45,
-            "p": 45,
-            "k": 50,
-            "organic": 45,
-            "moisture": 45,
-        },
-    ],
-
-    "subpolar": [
-        {
-            "type": "loam",
-            "ph": 5.8,
-            "n": 45,
-            "p": 40,
-            "k": 45,
-            "organic": 65,
-            "moisture": 70,
-        },
-        {
-            "type": "sandy_loam",
-            "ph": 5.5,
-            "n": 35,
-            "p": 35,
-            "k": 40,
-            "organic": 45,
-            "moisture": 55,
-        },
-        {
-            "type": "peat",
-            "ph": 4.8,
-            "n": 40,
-            "p": 30,
-            "k": 35,
-            "organic": 85,
-            "moisture": 85,
-        },
-    ],
-
-    "polar": [
-        {
-            "type": "sandy",
-            "ph": 5.5,
-            "n": 20,
-            "p": 25,
-            "k": 25,
-            "organic": 20,
-            "moisture": 30,
-        },
-        {
-            "type": "peat",
-            "ph": 4.8,
-            "n": 25,
-            "p": 20,
-            "k": 25,
-            "organic": 75,
-            "moisture": 80,
-        },
-    ],
-}
-
-
 def clamp(value, minimum=0.0, maximum=100.0):
-    return max(minimum, min(value, maximum))
+    return max(minimum, min(float(value), maximum))
 
 
 def calculate_fertility(
@@ -179,8 +37,6 @@ def calculate_fertility(
     potassium,
     organic_matter,
 ):
-    """Спрощена ігрова оцінка родючості."""
-
     return round(
         nitrogen * 0.30
         + phosphorus * 0.20
@@ -190,61 +46,83 @@ def calculate_fertility(
     )
 
 
+def classify_soil(clay, sand):
+    if clay >= 40:
+        return "clay"
+
+    if sand >= 65:
+        return "sandy"
+
+    if sand >= 50 and clay < 20:
+        return "sandy_loam"
+
+    return "loam"
+
+
 def get_soil_data(
     latitude,
     longitude,
     climate_zone="temperate",
 ):
     """
-    Створює приблизний профіль ґрунту.
-
-    Для однакових координат результат завжди однаковий.
+    Отримує характеристики ґрунту
+    з глобальної синтетичної карти.
     """
 
+    latitude = float(latitude)
+    longitude = float(longitude)
+
     if not -90 <= latitude <= 90:
-        raise ValueError("Latitude must be between -90 and 90.")
+        raise ValueError("Invalid latitude")
 
     if not -180 <= longitude <= 180:
-        raise ValueError("Longitude must be between -180 and 180.")
+        raise ValueError("Invalid longitude")
 
-    profiles = SOIL_PROFILES.get(
-        climate_zone,
-        SOIL_PROFILES["temperate"],
+    if not SOIL_MAP_PATH.exists():
+        raise FileNotFoundError(
+            f"Soil map not found: {SOIL_MAP_PATH}"
+        )
+
+    with rasterio.open(SOIL_MAP_PATH) as dataset:
+
+        values = next(
+            dataset.sample([(longitude, latitude)])
+        )
+
+        if values[0] == dataset.nodata:
+            raise ValueError(
+                "Selected coordinates are outside "
+                "the land area of the soil map."
+            )
+
+    (
+        ph,
+        nitrogen_gkg,
+        phosphorus_index,
+        potassium_index,
+        organic_carbon_gkg,
+        clay,
+        sand,
+        silt,
+        cec,
+        water_holding,
+    ) = map(float, values)
+
+    # Переведення азоту з г/кг у ігрову шкалу 0–100.
+    nitrogen = clamp(
+        nitrogen_gkg / 5.0 * 100
     )
 
-    # Стабільний seed: не змінюється після перезапуску сервера.
-    seed_string = (
-        f"{latitude:.2f}:"
-        f"{longitude:.2f}:"
-        f"{climate_zone}"
-    )
+    # P і K вже записані як ігрові індекси 0–100.
+    phosphorus = clamp(phosphorus_index)
+    potassium = clamp(potassium_index)
 
-    seed_hash = hashlib.sha256(
-        seed_string.encode("utf-8")
-    ).hexdigest()
-
-    rng = random.Random(int(seed_hash[:16], 16))
-
-    # Вибираємо один із можливих профілів.
-    profile = rng.choice(profiles)
-
-    # Невеликі відмінності між місцевостями.
-    nitrogen = clamp(profile["n"] + rng.uniform(-5, 5))
-    phosphorus = clamp(profile["p"] + rng.uniform(-5, 5))
-    potassium = clamp(profile["k"] + rng.uniform(-5, 5))
-
+    # SOC переводимо в нормалізований ігровий індекс.
     organic_matter = clamp(
-        profile["organic"] + rng.uniform(-5, 5)
+        organic_carbon_gkg / 40.0 * 100
     )
 
-    moisture = clamp(
-        profile["moisture"] + rng.uniform(-7, 7)
-    )
-
-    ph = round(
-        profile["ph"] + rng.uniform(-0.3, 0.3),
-        2,
-    )
+    soil_type = classify_soil(clay, sand)
 
     fertility = calculate_fertility(
         nitrogen,
@@ -253,14 +131,18 @@ def get_soil_data(
         organic_matter,
     )
 
+    # Це початкова ігрова вологість.
+    # Вона не є значенням водоутримання з карти.
+    moisture = 50.0
+
     return SoilData(
-        soil_type=profile["type"],
-        ph=ph,
+        soil_type=soil_type,
+        ph=round(ph, 2),
         nitrogen=round(nitrogen, 2),
         phosphorus=round(phosphorus, 2),
         potassium=round(potassium, 2),
         organic_matter=round(organic_matter, 2),
         fertility=fertility,
-        moisture=round(moisture, 2),
-        source="regional_game_profile",
+        moisture=moisture,
+        source="synthetic_global_raster_v2",
     )
