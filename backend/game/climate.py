@@ -186,7 +186,7 @@ def get_default_climate_profile(latitude, longitude):
     if map_profile is not None:
         return map_profile
 
-    cache_key = "climate_profile_" + hashlib.sha256(
+    cache_key = "climate_profile_v2_" + hashlib.sha256(
         f"{latitude}:{longitude}".encode("utf-8")
     ).hexdigest()[:24]
     cached = cache.get(cache_key)
