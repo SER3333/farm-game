@@ -76,6 +76,35 @@ class ClimateProfile:
         }
 
 
+
+def climate_profile_from_dict(payload):
+    """Rebuild a ClimateProfile from the immutable JSON snapshot on a Farm."""
+    if not payload or not isinstance(payload.get("monthly"), dict):
+        return None
+    monthly = payload["monthly"]
+    try:
+        values = {
+            month: monthly.get(str(month), monthly.get(month))
+            for month in range(1, 13)
+        }
+        if any(value is None for value in values.values()):
+            return None
+        return ClimateProfile(
+            climate_zone=payload.get("climate_zone", "temperate"),
+            hemisphere=payload.get("hemisphere", "northern"),
+            monthly_temperature={m: values[m]["temperature"] for m in values},
+            monthly_min_temperature={m: values[m]["min_temperature"] for m in values},
+            monthly_max_temperature={m: values[m]["max_temperature"] for m in values},
+            monthly_precipitation={m: values[m]["precipitation"] for m in values},
+            monthly_humidity={m: values[m]["humidity"] for m in values},
+            monthly_cloud_cover={m: values[m]["cloud_cover"] for m in values},
+            monthly_wind_speed={m: values[m]["wind_speed"] for m in values},
+            source=payload.get("source", "stored_farm_climate_profile"),
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def _profile_from_map(latitude, longitude):
     sample = sample_climate_map(latitude, longitude)
     if sample is None:
