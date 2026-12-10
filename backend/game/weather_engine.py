@@ -35,6 +35,15 @@ def clamp(value, minimum, maximum):
     return max(minimum, min(maximum, value))
 
 
+def wind_direction_label(value, rng):
+    directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+    if isinstance(value, (int, float)):
+        return directions[int((float(value) + 22.5) // 45) % 8]
+    if value in directions:
+        return value
+    return rng.choice(directions)
+
+
 def get_weather_seed(world_seed, farm, game_date):
     value = (
         f"{world_seed}:"
@@ -138,9 +147,9 @@ def initialize_farm_weather(farm, game_date, world_seed=None):
             climate.monthly_wind_speed[month],
         )
     )
-    wind_direction = observed.get(
-        "wind_direction",
-        rng.choice(["N", "NE", "E", "SE", "S", "SW", "W", "NW"]),
+    wind_direction = wind_direction_label(
+        observed.get("wind_direction"),
+        rng,
     )
 
     weather_type = _get_weather_type(
