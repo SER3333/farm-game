@@ -66,6 +66,8 @@ class FarmCreateSerializer(serializers.ModelSerializer):
             "natural_silt_pct",
             "natural_cec",
             "natural_water_holding",
+            "climate_profile",
+            "climate_data_source",
             "created_at",
             "plots",
         ]
@@ -95,6 +97,8 @@ class FarmCreateSerializer(serializers.ModelSerializer):
             "natural_silt_pct",
             "natural_cec",
             "natural_water_holding",
+            "climate_profile",
+            "climate_data_source",
             "created_at",
         ]
 
