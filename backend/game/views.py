@@ -4,7 +4,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from .serializers import FarmCreateSerializer, GameWorldSerializer, WeatherDaySerializer
 from .models import GameWorld, Farm, WeatherDay
-from .weather_simulation import advance_weather_to_date
+from .weather_engine import get_daily_weather
 from django.utils import timezone
 
 
@@ -68,9 +68,12 @@ def weather_current(request):
     if latest and latest.date > target_date:
         target_date = latest.date
 
-    weather_day = advance_weather_to_date(
+    weather_data = get_daily_weather(
         farm,
         target_date,
         world_seed=world.world_seed if world else 20260930,
     )
-    return Response(WeatherDaySerializer(weather_day).data)
+    return Response({
+        "date": target_date,
+        "weather_data": weather_data,
+    })
