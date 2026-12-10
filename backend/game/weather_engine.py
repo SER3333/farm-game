@@ -6,7 +6,7 @@ from datetime import timedelta
 import requests
 
 from .climate import climate_profile_from_dict, get_default_climate_profile
-from .models import Farm, GameWorld, WeatherDay
+from .models import GameWorld, WeatherDay
 from .weather import get_current_weather
 
 
