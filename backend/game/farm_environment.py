@@ -113,6 +113,15 @@ def initialize_farm_environment(farm):
     farm.natural_potassium = soil.potassium
     farm.soil_data_source = soil.source
 
+    # Фізичні параметри — незмінний початковий профіль місцевості.
+    farm.natural_nitrogen_g_kg = soil.nitrogen_g_kg
+    farm.natural_soc_g_kg = soil.soc_g_kg
+    farm.natural_clay_pct = soil.clay_pct
+    farm.natural_sand_pct = soil.sand_pct
+    farm.natural_silt_pct = soil.silt_pct
+    farm.natural_cec = soil.cec
+    farm.natural_water_holding = soil.water_holding
+
     farm.save(
         update_fields=[
             "country",
@@ -128,6 +137,13 @@ def initialize_farm_environment(farm):
             "natural_potassium",
             "soil_data_source",
             "natural_soil_organic_matter",
+            "natural_nitrogen_g_kg",
+            "natural_soc_g_kg",
+            "natural_clay_pct",
+            "natural_sand_pct",
+            "natural_silt_pct",
+            "natural_cec",
+            "natural_water_holding",
         ]
     )
 
