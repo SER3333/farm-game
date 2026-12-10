@@ -9,7 +9,7 @@ from .models import Farm, Plot, WeatherDay
 from .serializers import FarmCreateSerializer
 from .soil import SoilData
 from .soil_simulation import SoilChanges, apply_soil_changes
-from .weather_simulation import simulate_weather_day
+from .weather_engine import get_daily_weather
 
 
 class FarmSoilProfileCreationTests(TestCase):
@@ -19,7 +19,7 @@ class FarmSoilProfileCreationTests(TestCase):
             password="test-password",
         )
 
-    @patch("game.farm_environment.get_current_weather")
+    @patch("game.weather_engine.get_current_weather")
     @patch("game.farm_environment.get_default_climate_profile")
     @patch("game.farm_environment.get_soil_data")
     @patch("game.farm_environment.get_weather_location_data")
@@ -112,7 +112,7 @@ class FarmSoilProfileCreationTests(TestCase):
         self.assertEqual(farm.climate_profile["monthly"]["1"]["temperature"], 10.0)
         initial_weather = WeatherDay.objects.get(farm=farm)
         self.assertEqual(initial_weather.weather_data["temperature"], 8.0)
-        self.assertEqual(initial_weather.weather_data["source"], "open_meteo_current")
+        self.assertEqual(initial_weather.weather_data["source"], "initial_observation")
 
         expected_profile = {
             "natural_nitrogen_g_kg": 2.834,
@@ -315,27 +315,18 @@ class WeatherSimulationTests(TestCase):
         )
 
     def test_weather_is_generated_sequentially_and_is_repeatable(self):
-        target = date(2026, 6, 2)
-        first = simulate_weather_day(self.farm, target, world_seed=12345)
-        second = simulate_weather_day(self.farm, target, world_seed=12345)
+        target = date(2026, 6, 3)
+        first = get_daily_weather(self.farm, target, world_seed=12345)
+        second = get_daily_weather(self.farm, target, world_seed=12345)
 
-        self.assertEqual(first.pk, second.pk)
-        self.assertEqual(first.weather_data, second.weather_data)
+        self.assertEqual(first, second)
+        self.assertEqual(first["source"], "simulation")
         self.assertEqual(
-            WeatherDay.objects.filter(farm=self.farm, date=target).count(),
-            1,
+            WeatherDay.objects.filter(
+                farm=self.farm,
+                date__in=[date(2026, 6, 2), date(2026, 6, 3)],
+            ).count(),
+            2,
         )
-        self.assertEqual(
-            first.weather_data["source"],
-            "simulated_from_climate_baseline",
-        )
-        self.assertGreaterEqual(first.weather_data["humidity"], 15.0)
-        self.assertLessEqual(first.weather_data["humidity"], 100.0)
-
-    def test_weather_cannot_skip_a_missing_previous_day(self):
-        with self.assertRaises(ValueError):
-            simulate_weather_day(
-                self.farm,
-                date(2026, 6, 3),
-                world_seed=12345,
-            )
+        self.assertGreaterEqual(first["humidity"], 20.0)
+        self.assertLessEqual(first["humidity"], 100.0)
