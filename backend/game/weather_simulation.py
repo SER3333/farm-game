@@ -1,8 +1,6 @@
 """Deterministic day-by-day local weather simulation for each farm."""
 from datetime import timedelta
 import hashlib
-import json
-import math
 import random
 
 from django.utils import timezone
@@ -190,6 +188,9 @@ def advance_weather_to_date(farm, target_date, world_seed=20260930):
     if latest is None:
         seed_initial_weather(farm, day=target_date)
         return WeatherDay.objects.get(farm=farm, date=target_date)
+
+    if target_date <= latest.date:
+        return latest
 
     current = latest.date + timedelta(days=1)
     while current <= target_date:
