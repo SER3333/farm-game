@@ -1,7 +1,8 @@
 """Deterministic day-by-day local weather simulation for each farm."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 import hashlib
 import random
+from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 
@@ -130,7 +131,11 @@ def _simulate_from_previous(previous, profile, day, rng):
 
 def seed_initial_weather(farm, observed_weather=None, day=None):
     """Create the first persisted weather state for a new farm."""
-    day = day or timezone.localdate()
+    if day is None:
+        try:
+            day = datetime.now(ZoneInfo(farm.timezone)).date()
+        except (KeyError, ValueError, TypeError):
+            day = timezone.localdate()
     profile = _month_profile(farm, day)
     observed_weather = observed_weather or {}
     state = _initial_state(
