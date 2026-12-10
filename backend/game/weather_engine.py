@@ -3,11 +3,19 @@ import hashlib
 import random
 from datetime import timedelta
 
-from django.db import transaction
+import requests
 
-from .climate import get_default_climate_profile
+from .climate import climate_profile_from_dict, get_default_climate_profile
 from .models import Farm, GameWorld, WeatherDay
 from .weather import get_current_weather
+
+
+def _get_farm_climate(farm):
+    """Prefer the immutable climate snapshot stored when the farm was created."""
+    return (
+        climate_profile_from_dict(farm.climate_profile)
+        or get_default_climate_profile(farm.latitude, farm.longitude)
+    )
 
 
 WEATHER_TYPES = {
@@ -88,17 +96,14 @@ def initialize_farm_weather(farm, game_date, world_seed=None):
         world = GameWorld.objects.first()
         world_seed = world.world_seed if world else 20260930
 
-    climate = get_default_climate_profile(
-        farm.latitude,
-        farm.longitude,
-    )
+    climate = _get_farm_climate(farm)
 
     try:
         observed = get_current_weather(
             farm.latitude,
             farm.longitude,
         )
-    except Exception:
+    except (requests.RequestException, KeyError, TypeError, ValueError):
         observed = {}
 
     month = game_date.month
@@ -160,17 +165,18 @@ def initialize_farm_weather(farm, game_date, world_seed=None):
         "weather_code": int(observed.get("weather_code", 1)),
         "climate_zone": climate.climate_zone,
         "hemisphere": climate.hemisphere,
-        "source": "initial_observation",
+        "source": (
+            "initial_observation"
+            if observed
+            else "climate_profile_seed"
+        ),
     }
 
     return _store_weather(farm, game_date, data)
 
 
 def _generate_next_day(farm, previous_data, game_date, world_seed):
-    climate = get_default_climate_profile(
-        farm.latitude,
-        farm.longitude,
-    )
+    climate = _get_farm_climate(farm)
 
     previous_date = game_date - timedelta(days=1)
     previous_month = previous_date.month
@@ -191,6 +197,11 @@ def _generate_next_day(farm, previous_data, game_date, world_seed):
         normal_temp
         + previous_anomaly * 0.65
         + rng.uniform(-2.5, 2.5)
+    )
+    temperature = clamp(
+        temperature,
+        climate.monthly_min_temperature[month] - 4.0,
+        climate.monthly_max_temperature[month] + 4.0,
     )
 
     # Хмарність має інерцію: не змінюється повністю випадково.
