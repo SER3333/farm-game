@@ -66,13 +66,6 @@ class FarmCreateSerializer(serializers.ModelSerializer):
             "natural_silt_pct",
             "natural_cec",
             "natural_water_holding",
-            "natural_nitrogen_g_kg",
-            "natural_soc_g_kg",
-            "natural_clay_pct",
-            "natural_sand_pct",
-            "natural_silt_pct",
-            "natural_cec",
-            "natural_water_holding",
             "created_at",
             "plots",
         ]
@@ -94,6 +87,13 @@ class FarmCreateSerializer(serializers.ModelSerializer):
             "natural_phosphorus",
             #"natural_soil_data_source",
             "soil_data_source",
+            "natural_nitrogen_g_kg",
+            "natural_soc_g_kg",
+            "natural_clay_pct",
+            "natural_sand_pct",
+            "natural_silt_pct",
+            "natural_cec",
+            "natural_water_holding",
             "created_at",
         ]
 
