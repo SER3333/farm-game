@@ -2,8 +2,10 @@ from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
-from .serializers import FarmCreateSerializer, GameWorldSerializer
-from .models import GameWorld, Farm
+from .serializers import FarmCreateSerializer, GameWorldSerializer, WeatherDaySerializer
+from .models import GameWorld, Farm, WeatherDay
+from .weather_simulation import advance_weather_to_date
+from django.utils import timezone
 
 
 
@@ -46,3 +48,29 @@ def farm_create(request):
         serializer.errors,
         status=status.HTTP_400_BAD_REQUEST,
     )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def weather_current(request):
+    """Повертає погоду ферми на поточну дату ігрового світу."""
+    try:
+        farm = request.user.farm
+    except Farm.DoesNotExist:
+        return Response(
+            {"error": "You need to create a farm first."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    world = GameWorld.objects.first()
+    target_date = world.current_date if world else timezone.localdate()
+    latest = WeatherDay.objects.filter(farm=farm).order_by("-date").first()
+    if latest and latest.date > target_date:
+        target_date = latest.date
+
+    weather_day = advance_weather_to_date(
+        farm,
+        target_date,
+        world_seed=world.world_seed if world else 20260930,
+    )
+    return Response(WeatherDaySerializer(weather_day).data)
