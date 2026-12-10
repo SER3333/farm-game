@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.db import transaction
-from .models import GameWorld, Farm, Plot
+from .models import GameWorld, Farm, Plot, WeatherDay
 from .climate import get_hemisphere, get_climate_zone
 from .farm_environment import initialize_farm_environment
 
@@ -170,3 +170,10 @@ class FarmCreateSerializer(serializers.ModelSerializer):
             )
 
         return farm
+
+
+
+class WeatherDaySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WeatherDay
+        fields = ["date", "weather_data"]
