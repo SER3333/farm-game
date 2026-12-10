@@ -1,14 +1,16 @@
 import requests
+
 from .soil import get_soil_data
+from .climate import get_default_climate_profile
+from .weather import get_current_weather
+from .weather_simulation import seed_initial_weather
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
 
 def get_location_data(latitude, longitude):
-    """
-    Отримує країну та адміністративний регіон за координатами.
-    """
+    """Отримує країну та адміністративний регіон за координатами."""
     response = requests.get(
         NOMINATIM_URL,
         params={
@@ -18,17 +20,11 @@ def get_location_data(latitude, longitude):
             "zoom": 10,
             "addressdetails": 1,
         },
-        headers={
-            "User-Agent": "FarmGame/1.0"
-        },
+        headers={"User-Agent": "FarmGame/1.0"},
         timeout=10,
     )
-
     response.raise_for_status()
-
-    data = response.json()
-    address = data.get("address", {})
-
+    address = response.json().get("address", {})
     return {
         "country": address.get("country", ""),
         "region": (
@@ -41,10 +37,7 @@ def get_location_data(latitude, longitude):
 
 
 def get_weather_location_data(latitude, longitude):
-    """
-    Отримує timezone та висоту над рівнем моря
-    для координат ферми через Open-Meteo.
-    """
+    """Отримує timezone та висоту над рівнем моря через Open-Meteo."""
     response = requests.get(
         OPEN_METEO_URL,
         params={
@@ -54,11 +47,8 @@ def get_weather_location_data(latitude, longitude):
         },
         timeout=10,
     )
-
     response.raise_for_status()
-
     data = response.json()
-
     return {
         "timezone": data.get("timezone", ""),
         "elevation": data.get("elevation"),
@@ -67,36 +57,30 @@ def get_weather_location_data(latitude, longitude):
 
 
 def get_elevation(latitude, longitude):
-    """
-    Отримує висоту над рівнем моря.
-    """
-    data = get_weather_location_data(latitude, longitude)
-    return data["elevation"]
+    return get_weather_location_data(latitude, longitude)["elevation"]
 
 
 def get_timezone(latitude, longitude):
-    """
-    Отримує часовий пояс за координатами.
-    """
-    data = get_weather_location_data(latitude, longitude)
-    return data["timezone"]
-
+    return get_weather_location_data(latitude, longitude)["timezone"]
 
 
 def initialize_farm_environment(farm):
     """
-    Ініціалізує географічне середовище та початковий профіль ґрунту.
+    Зберігає незмінні початкові карти ґрунту й клімату.
+    Поточна погода стає початковим станом послідовної симуляції.
     """
     latitude = float(farm.latitude)
     longitude = float(farm.longitude)
 
     location = get_location_data(latitude, longitude)
     weather_location = get_weather_location_data(latitude, longitude)
-    soil = get_soil_data(
-        latitude,
-        longitude,
-        farm.climate_zone,
-    )
+    soil = get_soil_data(latitude, longitude, farm.climate_zone)
+    climate = get_default_climate_profile(latitude, longitude)
+
+    try:
+        current_weather = get_current_weather(latitude, longitude)
+    except (requests.RequestException, KeyError, TypeError, ValueError):
+        current_weather = {}
 
     farm.country = location["country"]
     farm.region = location["region"]
@@ -113,7 +97,6 @@ def initialize_farm_environment(farm):
     farm.natural_potassium = soil.potassium
     farm.soil_data_source = soil.source
 
-    # Фізичні параметри — незмінний початковий профіль місцевості.
     farm.natural_nitrogen_g_kg = soil.nitrogen_g_kg
     farm.natural_soc_g_kg = soil.soc_g_kg
     farm.natural_clay_pct = soil.clay_pct
@@ -122,29 +105,20 @@ def initialize_farm_environment(farm):
     farm.natural_cec = soil.cec
     farm.natural_water_holding = soil.water_holding
 
-    farm.save(
-        update_fields=[
-            "country",
-            "region",
-            "timezone",
-            "elevation",
-            "natural_soil_type",
-            "natural_soil_ph",
-            "natural_soil_fertility",
-            "natural_soil_moisture",
-            "natural_nitrogen",
-            "natural_phosphorus",
-            "natural_potassium",
-            "soil_data_source",
-            "natural_soil_organic_matter",
-            "natural_nitrogen_g_kg",
-            "natural_soc_g_kg",
-            "natural_clay_pct",
-            "natural_sand_pct",
-            "natural_silt_pct",
-            "natural_cec",
-            "natural_water_holding",
-        ]
-    )
+    farm.climate_profile = climate.to_dict(latitude, longitude)
+    farm.climate_data_source = climate.source
 
+    farm.save(update_fields=[
+        "country", "region", "timezone", "elevation",
+        "natural_soil_type", "natural_soil_ph",
+        "natural_soil_fertility", "natural_soil_moisture",
+        "natural_nitrogen", "natural_phosphorus", "natural_potassium",
+        "soil_data_source", "natural_soil_organic_matter",
+        "natural_nitrogen_g_kg", "natural_soc_g_kg",
+        "natural_clay_pct", "natural_sand_pct", "natural_silt_pct",
+        "natural_cec", "natural_water_holding",
+        "climate_profile", "climate_data_source",
+    ])
+
+    seed_initial_weather(farm, observed_weather=current_weather)
     return farm
