@@ -1,6 +1,12 @@
 from unittest.mock import patch
-from datetime import date, timedelta
+from datetime import date
 from types import SimpleNamespace
+from pathlib import Path
+import tempfile
+
+import numpy as np
+import rasterio
+from rasterio.transform import from_origin
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -10,6 +16,7 @@ from .serializers import FarmCreateSerializer
 from .soil import SoilData
 from .soil_simulation import SoilChanges, apply_soil_changes
 from .weather_engine import get_daily_weather
+from .weather_climate import sample_climate_map
 
 
 class FarmSoilProfileCreationTests(TestCase):
@@ -330,3 +337,35 @@ class WeatherSimulationTests(TestCase):
         )
         self.assertGreaterEqual(first["humidity"], 20.0)
         self.assertLessEqual(first["humidity"], 100.0)
+
+
+
+class ClimateMapSamplingTests(TestCase):
+    def test_samples_all_monthly_bands_from_the_coordinate_cell(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "climate.tif"
+            profile = {
+                "driver": "GTiff",
+                "height": 2,
+                "width": 2,
+                "count": 84,
+                "dtype": "float32",
+                "crs": "EPSG:4326",
+                "transform": from_origin(0.0, 1.0, 0.5, 0.5),
+            }
+            with rasterio.open(path, "w", **profile) as dataset:
+                for band in range(1, 85):
+                    dataset.write(
+                        np.full((2, 2), float(band), dtype=np.float32),
+                        band,
+                    )
+                dataset.update_tags(source="test_climate_map")
+
+            sample = sample_climate_map(0.75, 0.25, path=path)
+
+        self.assertEqual(sample.source, "test_climate_map")
+        self.assertEqual(sample.monthly[1]["temperature"], 1.0)
+        self.assertEqual(sample.monthly[1]["min_temperature"], 2.0)
+        self.assertEqual(sample.monthly[1]["max_temperature"], 3.0)
+        self.assertEqual(sample.monthly[1]["precipitation"], 4.0)
+        self.assertEqual(sample.monthly[12]["wind_speed"], 84.0)
