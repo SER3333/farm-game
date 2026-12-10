@@ -111,6 +111,11 @@ class Farm(models.Model):
         blank=True
     )
 
+    # Незмінний кліматичний профіль, зчитаний з глобальної карти
+    # під час створення ферми. Щоденна погода зберігається окремо в WeatherDay.
+    climate_profile = models.JSONField(default=dict, blank=True)
+    climate_data_source = models.CharField(max_length=50, blank=True)
+
     # -------------------------
 
     created_at = models.DateTimeField(
