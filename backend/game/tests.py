@@ -1,12 +1,15 @@
 from unittest.mock import patch
+from datetime import date, timedelta
+from types import SimpleNamespace
 
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from .models import Farm, Plot
+from .models import Farm, Plot, WeatherDay
 from .serializers import FarmCreateSerializer
 from .soil import SoilData
 from .soil_simulation import SoilChanges, apply_soil_changes
+from .weather_simulation import simulate_weather_day
 
 
 class FarmSoilProfileCreationTests(TestCase):
@@ -16,6 +19,8 @@ class FarmSoilProfileCreationTests(TestCase):
             password="test-password",
         )
 
+    @patch("game.farm_environment.get_current_weather")
+    @patch("game.farm_environment.get_default_climate_profile")
     @patch("game.farm_environment.get_soil_data")
     @patch("game.farm_environment.get_weather_location_data")
     @patch("game.farm_environment.get_location_data")
@@ -24,6 +29,8 @@ class FarmSoilProfileCreationTests(TestCase):
         mock_location,
         mock_weather,
         mock_soil,
+        mock_climate,
+        mock_current_weather,
     ):
         mock_location.return_value = {
             "country": "Ukraine",
@@ -33,6 +40,36 @@ class FarmSoilProfileCreationTests(TestCase):
             "timezone": "Europe/Kyiv",
             "elevation": 150.0,
             "utc_offset_seconds": 7200,
+        }
+        mock_climate.return_value = SimpleNamespace(
+            source="synthetic_climate_v1",
+            to_dict=lambda latitude, longitude: {
+                "latitude": latitude,
+                "longitude": longitude,
+                "source": "synthetic_climate_v1",
+                "monthly": {
+                    str(month): {
+                        "temperature": 10.0,
+                        "min_temperature": 5.0,
+                        "max_temperature": 15.0,
+                        "precipitation": 2.0,
+                        "humidity": 65.0,
+                        "cloud_cover": 50.0,
+                        "wind_speed": 12.0,
+                    }
+                    for month in range(1, 13)
+                },
+            },
+        )
+        mock_current_weather.return_value = {
+            "temperature": 8.0,
+            "humidity": 80.0,
+            "precipitation": 1.2,
+            "rainfall_mm": 1.2,
+            "weather_code": 61,
+            "wind_speed": 10.0,
+            "wind_direction": 240,
+            "cloud_cover": 90.0,
         }
         mock_soil.return_value = SoilData(
             soil_type="loam",
@@ -71,6 +108,11 @@ class FarmSoilProfileCreationTests(TestCase):
         self.assertAlmostEqual(farm.natural_soil_organic_matter, 65.28)
         self.assertAlmostEqual(farm.natural_soil_fertility, 61.92)
         self.assertEqual(farm.soil_data_source, "synthetic_global_raster_v2")
+        self.assertEqual(farm.climate_data_source, "synthetic_climate_v1")
+        self.assertEqual(farm.climate_profile["monthly"]["1"]["temperature"], 10.0)
+        initial_weather = WeatherDay.objects.get(farm=farm)
+        self.assertEqual(initial_weather.weather_data["temperature"], 8.0)
+        self.assertEqual(initial_weather.weather_data["source"], "open_meteo_current")
 
         expected_profile = {
             "natural_nitrogen_g_kg": 2.834,
@@ -227,3 +269,73 @@ class PlotSoilSimulationTests(TestCase):
         self.assertEqual(self.plot_one.moisture, 100.0)
         self.assertGreaterEqual(self.plot_one.fertility, 0.0)
         self.assertLessEqual(self.plot_one.fertility, 100.0)
+
+
+
+class WeatherSimulationTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="weather-simulation-test",
+            password="test-password",
+        )
+        monthly = {
+            str(month): {
+                "temperature": 12.0 + month,
+                "min_temperature": 7.0 + month,
+                "max_temperature": 17.0 + month,
+                "precipitation": 2.5,
+                "humidity": 68.0,
+                "cloud_cover": 48.0,
+                "wind_speed": 11.0,
+            }
+            for month in range(1, 13)
+        }
+        self.farm = Farm.objects.create(
+            owner=self.user,
+            name="Weather farm",
+            latitude=48.0,
+            longitude=31.0,
+            climate_profile={"monthly": monthly},
+            climate_data_source="synthetic_climate_v1",
+        )
+        first_day = date(2026, 6, 1)
+        WeatherDay.objects.create(
+            farm=self.farm,
+            date=first_day,
+            weather_data={
+                "date": first_day.isoformat(),
+                "temperature": 24.0,
+                "humidity": 65.0,
+                "cloud_cover": 40.0,
+                "wind_speed": 10.0,
+                "precipitation": 0.0,
+                "rainfall_mm": 0.0,
+                "weather_code": 1,
+            },
+        )
+
+    def test_weather_is_generated_sequentially_and_is_repeatable(self):
+        target = date(2026, 6, 2)
+        first = simulate_weather_day(self.farm, target, world_seed=12345)
+        second = simulate_weather_day(self.farm, target, world_seed=12345)
+
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(first.weather_data, second.weather_data)
+        self.assertEqual(
+            WeatherDay.objects.filter(farm=self.farm, date=target).count(),
+            1,
+        )
+        self.assertEqual(
+            first.weather_data["source"],
+            "simulated_from_climate_baseline",
+        )
+        self.assertGreaterEqual(first.weather_data["humidity"], 15.0)
+        self.assertLessEqual(first.weather_data["humidity"], 100.0)
+
+    def test_weather_cannot_skip_a_missing_previous_day(self):
+        with self.assertRaises(ValueError):
+            simulate_weather_day(
+                self.farm,
+                date(2026, 6, 3),
+                world_seed=12345,
+            )
