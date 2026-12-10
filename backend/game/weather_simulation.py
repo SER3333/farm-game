@@ -31,9 +31,9 @@ def _clamp(value, lower, upper):
     return max(lower, min(upper, value))
 
 
-def _initial_state(farm, day, profile):
+def _initial_state(observation, day, profile, climate_data_source):
     """Seed the sequence with current observations when available."""
-    observation = getattr(farm, "initial_weather", None) or {}
+    observation = observation or {}
     if observation:
         return {
             "temperature": float(observation.get("temperature", profile["temperature"])),
@@ -56,7 +56,7 @@ def _initial_state(farm, day, profile):
         "precipitation": 0.0,
         "rainfall_mm": 0.0,
         "weather_code": 0,
-        "source": farm.climate_data_source or "climate_baseline",
+        "source": climate_data_source or "climate_baseline",
         "date": day.isoformat(),
     }
 
@@ -134,12 +134,10 @@ def seed_initial_weather(farm, observed_weather=None, day=None):
     profile = _month_profile(farm, day)
     observed_weather = observed_weather or {}
     state = _initial_state(
-        type("FarmWeatherSeed", (), {
-            "initial_weather": observed_weather,
-            "climate_data_source": farm.climate_data_source,
-        })(),
+        observed_weather,
         day,
         profile,
+        farm.climate_data_source,
     )
     state["date"] = day.isoformat()
     record, _ = WeatherDay.objects.get_or_create(
