@@ -25,6 +25,13 @@ class SoilData:
     fertility: float
     moisture: float
     source: str
+    nitrogen_g_kg: float
+    soc_g_kg: float
+    clay_pct: float
+    sand_pct: float
+    silt_pct: float
+    cec: float
+    water_holding: float
 
 
 def clamp(value, minimum=0.0, maximum=100.0):
@@ -145,4 +152,11 @@ def get_soil_data(
         fertility=fertility,
         moisture=moisture,
         source="synthetic_global_raster_v2",
+        nitrogen_g_kg=round(nitrogen_gkg, 3),
+        soc_g_kg=round(organic_carbon_gkg, 3),
+        clay_pct=round(clay, 3),
+        sand_pct=round(sand, 3),
+        silt_pct=round(silt, 3),
+        cec=round(cec, 3),
+        water_holding=round(water_holding, 3),
     )
