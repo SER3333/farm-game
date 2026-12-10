@@ -85,6 +85,7 @@ class FarmCreateSerializer(serializers.ModelSerializer):
             "natural_soil_organic_matter",
             "natural_nitrogen",
             "natural_phosphorus",
+            "natural_potassium",
             #"natural_soil_data_source",
             "soil_data_source",
             "natural_nitrogen_g_kg",
