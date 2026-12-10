@@ -1,9 +1,12 @@
 import requests
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from django.utils import timezone
 
 from .soil import get_soil_data
 from .climate import get_default_climate_profile
-from .weather import get_current_weather
-from .weather_simulation import seed_initial_weather
+from .models import GameWorld
+from .weather_engine import initialize_farm_weather
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
@@ -66,8 +69,8 @@ def get_timezone(latitude, longitude):
 
 def initialize_farm_environment(farm):
     """
-    Зберігає незмінні початкові карти ґрунту й клімату.
-    Поточна погода стає початковим станом послідовної симуляції.
+    Зберігає незмінні початкові карти ґрунту й клімату,
+    після чого створює перший погодний запис на дату ігрового світу.
     """
     latitude = float(farm.latitude)
     longitude = float(farm.longitude)
@@ -76,11 +79,6 @@ def initialize_farm_environment(farm):
     weather_location = get_weather_location_data(latitude, longitude)
     soil = get_soil_data(latitude, longitude, farm.climate_zone)
     climate = get_default_climate_profile(latitude, longitude)
-
-    try:
-        current_weather = get_current_weather(latitude, longitude)
-    except (requests.RequestException, KeyError, TypeError, ValueError):
-        current_weather = {}
 
     farm.country = location["country"]
     farm.region = location["region"]
@@ -120,5 +118,14 @@ def initialize_farm_environment(farm):
         "climate_profile", "climate_data_source",
     ])
 
-    seed_initial_weather(farm, observed_weather=current_weather)
+    world = GameWorld.objects.first()
+    if world:
+        game_date = world.current_date
+    else:
+        try:
+            game_date = datetime.now(ZoneInfo(farm.timezone)).date()
+        except (KeyError, ValueError, TypeError):
+            game_date = timezone.localdate()
+
+    initialize_farm_weather(farm, game_date)
     return farm
