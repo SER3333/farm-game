@@ -96,6 +96,16 @@ class Farm(models.Model):
         default=50.0
     )
 
+    # Незмінні фізичні характеристики початкового профілю з карти.
+    # N та SOC зберігаються у вихідних одиницях GeoTIFF; P/K — ігрові індекси.
+    natural_nitrogen_g_kg = models.FloatField(null=True, blank=True)
+    natural_soc_g_kg = models.FloatField(null=True, blank=True)
+    natural_clay_pct = models.FloatField(null=True, blank=True)
+    natural_sand_pct = models.FloatField(null=True, blank=True)
+    natural_silt_pct = models.FloatField(null=True, blank=True)
+    natural_cec = models.FloatField(null=True, blank=True)
+    natural_water_holding = models.FloatField(null=True, blank=True)
+
     soil_data_source = models.CharField(
         max_length=50,
         blank=True
